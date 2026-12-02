@@ -1,43 +1,74 @@
-# Scala Protobuf Producer/Consumer Demo
+# Protobuf schema evolution in Scala: renaming fields and `optional`
 
-This project demonstrates two important aspects of protobuf schema evolution:
+A producer and a consumer that run **different versions** of the same protobuf schema, plus tests
+that prove the two versions stay compatible in both directions.
 
-## 1. Renaming a Field
-Renaming a field in the `.proto` file (changing the field name but keeping the same field number)
-is not a breaking change.
+The scenario: a service exposes a `User` message that another team's service consumes. A plain
+proto3 `int32 age` returns `0` when the field is missing, so the consumer cannot tell "no age sent"
+from "age is 0". The fix is to mark the field `optional`. The question is whether that change (and
+a field rename) can roll out without breaking the team that still runs the old schema.
 
-## 2. Using Optional Fields
-Adding or using `optional` fields in protobuf is wire-compatible; older code can read messages
-without the new field, and newer code can handle messages where the field is absent. However, the presence or absence
-of the field can change application semantics.
+## The two schema versions
+
+| | [`protobuf/v1/user.proto`](protobuf/v1/user.proto) (old, consumer) | [`protobuf/v2/user.proto`](protobuf/v2/user.proto) (new, producer) |
+|---|---|---|
+| Field 1 | `int32 user_id = 1` | `int32 user_id = 1` |
+| Field 2 | `string name = 2` | `string full_name = 2` (renamed) |
+| Field 3 | `int32 age = 3` | `optional int32 age = 3` |
+| ScalaPB type of `age` | `Int` (missing → `0`) | `Option[Int]` (missing → `None`, zero → `Some(0)`) |
+
+## 1. Renaming a field
+
+Protobuf identifies fields on the wire by their **number**, not their name. Renaming `name` to
+`full_name` while keeping number `2` is not a breaking change: an old reader still gets the value
+in `name`. Changing or reusing a field number would break it.
+
+## 2. Making a field `optional`
+
+In proto3, a plain scalar field does not track presence: a field that was never set and a field
+set to its default (`0`, `""`, `false`) are both sent as *nothing*, and both read back as the
+default. Adding `optional` makes protobuf track presence, and ScalaPB generates an `Option`.
+
+Changing `int32 age = 3` to `optional int32 age = 3` is wire-compatible:
+
+- **Old consumer, new producer:** keeps working, still reads a missing age and an age of `0` as `0`.
+- **New consumer, new producer:** can now tell `None` from `Some(0)`.
+- **New consumer, old producer:** an old producer never sends `0` for a plain field, so the new
+  consumer reads it as `None`. If `0` is a real value in your data, keep that in mind during the
+  rollout, until every producer runs the new schema.
+
+The presence or absence of the field can change application semantics, so the consumer code
+that reads `age` needs a decision for `None`.
+
+## Tests
+
+[`SchemaEvolutionSpec`](compatibility/src/test/scala/SchemaEvolutionSpec.scala) loads both schema
+versions side by side (packages `demo.v1` and `demo.v2`) and checks every direction above.
+
+```bash
+sbt test
+```
+
+## Running the producer and consumer
+
+```bash
+sbt pack
+./producer/target/pack/bin/producer   # v2: writes a user without an age and a user with age 0
+./consumer/target/pack/bin/consumer   # v1: reads both, and sees age=0 for both
+```
+
+## Project layout
+
+- `protobuf/v1`, `protobuf/v2`: the two schema versions
+- `producer`: generates classes from v2
+- `consumer`: generates classes from v1
+- `compatibility`: generates classes from both, and holds the tests
+
+sbt generates the Scala classes from the `.proto` files at build time (ScalaPB with `sbt-protoc`).
 
 ## Video Demonstration
 
-*Note: The following video demonstration is presented in **Urdu**.*
+*Note: The following video demonstration is presented in **Urdu**. It walks through the same two
+changes, renaming and `optional`, with an earlier version of this code.*
 
 [Watch the demo on YouTube](https://youtu.be/G_0aAKUuIY4)
-
-## Building the Project
-The project uses sbt to compile Scala code and generate protobuf classes.
-
-- To compile everything:
-  ```bash
-  sbt pack
-  ```
-
-## Running the Producer and Consumer
-
-### Producer
-```bash
-./producer/target/pack/bin/producer
-```
-
-### Consumer
-```bash
-./producer/target/pack/bin/producer
-```
-
-## How Protobuf is Used
-- The protobuf schema is defined in `producer/src/main/protobuf/user.proto` and `consumer/src/main/protobuf/user.proto`.
-- sbt is configured to generate Scala classes from `.proto` files during the build process.
-- Both Producer and Consumer use these generated classes for message serialization and deserialization.

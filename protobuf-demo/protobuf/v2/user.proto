@@ -1,0 +1,15 @@
+syntax = "proto3";
+
+package demo.v2;
+
+// The new schema. Both changes are wire-compatible with v1.
+message User {
+  int32 user_id = 1;
+  // Renamed from `name`. Only the field number goes over the wire, so the
+  // rename does not affect readers that still use v1.
+  string full_name = 2;
+  // Was a plain `int32 age = 3`. With `optional`, presence is tracked:
+  // ScalaPB generates `Option[Int]`, so a missing age (None) is no longer
+  // confused with an age of 0 (Some(0)).
+  optional int32 age = 3;
+}

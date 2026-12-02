@@ -1,0 +1,12 @@
+syntax = "proto3";
+
+package demo.v1;
+
+// The schema the existing consumer (another team's service) was built with.
+message User {
+  int32 user_id = 1;
+  string name = 2;
+  // Plain proto3 scalar: when the field is missing, the reader gets 0.
+  // A missing age and an age of 0 look exactly the same.
+  int32 age = 3;
+}

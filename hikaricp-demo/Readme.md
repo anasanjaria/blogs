@@ -10,6 +10,8 @@ The examples cover common scenarios that lead to HikariCP timeouts:
 
 - ⏳ Connection timeouts caused by **non-database work holding a connection**
 - 🐢 Connection starvation caused by **slow or long-running queries**
+- 🚦 **More threads than connections**, and what changes when both pools have the same size
+- 🛑 **A limit on the task queue**, so extra work is rejected right away instead of waiting
 - 🧵 How pool size, execution model, and workload interact under pressure
 
 The goal is not to tune HikariCP blindly, but to understand **what’s actually blocking connections**.
@@ -30,11 +32,19 @@ If you want a deeper explanation of the concepts shown here, check out:
 
 [Understanding HikariCP Connection Timeout | 3 Real-World Examples Explained](https://youtu.be/YzVdaoJEnRk)
 
-✍️ Blog posts
+✍️ Blog post
 
-- [Optimize HikariCP Pool to Prevent Timeouts](https://medium.com/illumination/optimize-hikaricp-pool-to-prevent-timeouts-4bdc1120a273)
-- [How to Prevent HikariCP Timeout Failures](https://medium.com/illumination/how-to-prevent-hikaricp-timeout-failures-9486f398e15c)
+- [HikariCP "Connection is not available"](https://anasanjaria.substack.com/p/hikaricp-connection-is-not-available)
 
-Running the project
+## Running the project
+
+Tested with JDK 8 and JDK 25.
 
 Run the test suite to reproduce the scenarios:
+
+```bash
+sbt test
+```
+
+- `HikariCPDemoSpec`: a slow query, and non-database work holding a connection
+- `HikariCPDemo1Spec`: more threads than connections, as many threads as connections, and a limit on the task queue

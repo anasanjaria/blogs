@@ -31,11 +31,13 @@ default. Adding `optional` makes protobuf track presence, and ScalaPB generates 
 
 Changing `int32 age = 3` to `optional int32 age = 3` is wire-compatible:
 
-- **Old consumer, new producer:** keeps working, still reads a missing age and an age of `0` as `0`.
-- **New consumer, new producer:** can now tell `None` from `Some(0)`.
-- **New consumer, old producer:** an old producer never sends `0` for a plain field, so the new
-  consumer reads it as `None`. If `0` is a real value in your data, keep that in mind during the
-  rollout, until every producer runs the new schema.
+- **Response (new server → old client):** keeps working, but the old client still reads both a
+  missing age and an age of `0` as `0`. It can tell them apart only after it updates its schema.
+- **Request (old client → new server):** keeps working, but an old client never sends `0` for a
+  plain field, so the new server reads it as `None`. Until all clients are updated, treat `None`
+  as "maybe `0`".
+
+In this demo, the producer plays the new server and the consumer plays the old client.
 
 The presence or absence of the field can change application semantics, so the consumer code
 that reads `age` needs a decision for `None`.
@@ -43,7 +45,8 @@ that reads `age` needs a decision for `None`.
 ## Tests
 
 [`SchemaEvolutionSpec`](compatibility/src/test/scala/SchemaEvolutionSpec.scala) loads both schema
-versions side by side (packages `demo.v1` and `demo.v2`) and checks every direction above.
+versions side by side (packages `demo.v1` and `demo.v2`). It checks both directions above,
+including the exact bytes that are sent for `age`.
 
 ```bash
 sbt test

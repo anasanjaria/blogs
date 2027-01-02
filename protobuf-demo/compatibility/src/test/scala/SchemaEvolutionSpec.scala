@@ -1,54 +1,68 @@
 import org.scalatest.matchers.must.Matchers
 import org.scalatest.wordspec.AnyWordSpec
 
-import demo.v1.user.{User => UserV1}
-import demo.v2.user.{User => UserV2}
+import demo.v1.user.{User => OldUser}
+import demo.v2.user.{User => NewUser}
 
+// Servers are usually updated first, so the new server has to work with old clients.
+// Who encodes and who decodes depends on the direction:
+//   response: the new server encodes, the old client decodes
+//   request:  the old client encodes, the new server decodes
 class SchemaEvolutionSpec extends AnyWordSpec with Matchers {
 
-  "An old consumer (v1)" should {
-    "read messages from the new producer (v2)" in {
-      val bytes = UserV2(userId = 42, fullName = "Foo Bar", age = Some(30)).toByteArray
+  // Only `age` is set in these messages, so the bytes show exactly what is sent for it.
+  // 18 = field number 3, sent as a varint; the second byte is the value.
+  private def hex(bytes: Array[Byte]): String = bytes.map(b => f"$b%02X").mkString(" ")
 
-      val user = UserV1.parseFrom(bytes)
+  "A response from a new server to an old client" should {
+    "keep an age of 42" in {
+      val bytes = NewUser(age = Some(42)).toByteArray
 
-      user.userId must be(42)
-      user.name must be("Foo Bar") // renamed field: same number, same value
-      user.age must be(30)
+      hex(bytes) must be("18 2A")
+      OldUser.parseFrom(bytes).age must be(42)
     }
 
-    "not be able to tell a missing age from an age of 0" in {
-      val missing = UserV1.parseFrom(UserV2(userId = 1, age = None).toByteArray)
-      val zero = UserV1.parseFrom(UserV2(userId = 1, age = Some(0)).toByteArray)
+    "keep an age of 0" in {
+      val bytes = NewUser(age = Some(0)).toByteArray
 
-      missing.age must be(0)
-      zero.age must be(0)
+      hex(bytes) must be("18 00") // with `optional`, a 0 is sent
+      OldUser.parseFrom(bytes).age must be(0)
+    }
+
+    "show an age that is not set as 0" in {
+      val bytes = NewUser(age = None).toByteArray
+
+      hex(bytes) must be("") // nothing is sent
+      OldUser.parseFrom(bytes).age must be(0) // the old client can't see the difference
+    }
+
+    "keep the value of a renamed field" in {
+      val bytes = NewUser(fullName = "Foo Bar").toByteArray
+
+      OldUser.parseFrom(bytes).name must be("Foo Bar") // same field number, other name
     }
   }
 
-  "A new consumer (v2)" should {
-    "read messages from an old producer (v1)" in {
-      val bytes = UserV1(userId = 42, name = "Foo Bar", age = 30).toByteArray
+  "A response from a new server to an updated client" should {
+    "tell an age that is not set from an age of 0" in {
+      NewUser.parseFrom(NewUser(age = None).toByteArray).age must be(None)
+      NewUser.parseFrom(NewUser(age = Some(0)).toByteArray).age must be(Some(0))
+    }
+  }
 
-      val user = UserV2.parseFrom(bytes)
+  "A request from an old client to a new server" should {
+    "keep an age of 42" in {
+      val bytes = OldUser(age = 42).toByteArray
 
-      user.fullName must be("Foo Bar")
-      user.age must be(Some(30))
+      hex(bytes) must be("18 2A")
+      NewUser.parseFrom(bytes).age must be(Some(42))
     }
 
-    "read an old producer's age of 0 as missing, because plain fields don't send default values" in {
-      val bytes = UserV1(userId = 42, age = 0).toByteArray
+    "lose an age of 0, because a plain field doesn't send it" in {
+      val bytes = OldUser(age = 0).toByteArray
 
-      UserV2.parseFrom(bytes).age must be(None)
-    }
-
-    "tell a missing age from an age of 0" in {
-      val missing = UserV2(userId = 1, age = None)
-      val zero = UserV2(userId = 1, age = Some(0))
-
-      UserV2.parseFrom(missing.toByteArray).age must be(None)
-      UserV2.parseFrom(zero.toByteArray).age must be(Some(0))
-      zero.toByteArray.length must be > missing.toByteArray.length // 0 is now sent
+      hex(bytes) must be("")
+      NewUser.parseFrom(bytes).age must be(None)
     }
   }
 }

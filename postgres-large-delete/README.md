@@ -25,7 +25,7 @@ The limits, the batch size and the archive speed are at the top of `lab.py`.
 
 ## My results
 
-PostgreSQL 18.7, 2027-01-02:
+PostgreSQL 18.7:
 
 | Strategy | Time to delete | Peak `pg_wal` | WAL written, with the other writes |
 |---|---|---|---|

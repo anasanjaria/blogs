@@ -1,0 +1,55 @@
+# One leader, one replica, no replication slot. Archiving is slowed down by lab.py.
+name: pg-delete-lab
+x-pg: &pg
+  image: postgres:18.7-alpine
+  environment: { POSTGRES_PASSWORD: lab, PGDATA: /pg/data }
+  # In memory, so that the speed of your disk doesn't decide the result.
+  tmpfs: ["/pg:size=6g,mode=1777"]
+services:
+  leader:
+    <<: *pg
+    command: [
+      postgres,
+      # Write enough into the WAL for a replica and for archiving (the default).
+      -c, wal_level=replica,
+      # Turn archiving on. lab.py makes it slow on purpose.
+      -c, archive_mode=on,
+
+      # An old WAL file can leave pg_wal only when it is archived AND a checkpoint has made
+      # it unnecessary. max_wal_size and checkpoint_timeout do the same job here: they start
+      # checkpoints more often, so that pg_wal is cleaned up sooner and the lab runs faster.
+      # One looks at the amount of WAL, the other at the time.
+      # The defaults are 1 GB and 5 min. Don't copy these two values to production.
+      #
+      # max_wal_size is not a real maximum: with a slow archiver, pg_wal grows far above it,
+      # because a checkpoint can't remove files that are not archived yet.
+      -c, max_wal_size=256MB,
+      # The default, written down only to be explicit.
+      -c, min_wal_size=80MB,
+      -c, checkpoint_timeout=30s,
+      # Also the default: keep no extra WAL for the replica.
+      -c, wal_keep_size=0,
+    ]
+    volumes: ["./allow-replication.sh:/docker-entrypoint-initdb.d/zz-replication.sh:ro"]
+    healthcheck:
+      test: pg_isready -U postgres -h 127.0.0.1
+      interval: 2s
+      retries: 60
+  replica:
+    <<: *pg
+    user: postgres
+    environment: { PGPASSWORD: lab }
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        rm -rf /pg/data
+        pg_basebackup -h leader -U postgres -D /pg/data -R -X stream -c fast
+        chmod 700 /pg/data
+        exec postgres -D /pg/data -c archive_mode=off
+    depends_on: { leader: { condition: service_healthy } }
+  lab:
+    build: .
+    profiles: [run]
+    environment: { PGHOST: leader, PGUSER: postgres, PGPASSWORD: lab }
+    volumes: ["./results:/results"]
+    depends_on: { leader: { condition: service_healthy } }

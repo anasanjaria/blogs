@@ -25,14 +25,14 @@ The limits, the batch size and the archive speed are at the top of `lab.py`.
 
 ## My results
 
-PostgreSQL 18.7, 2026-12-31:
+PostgreSQL 18.7, 2027-01-02:
 
 | Strategy | Time to delete | Peak `pg_wal` | WAL written, with the other writes |
 |---|---|---|---|
-| `one-delete` | 3.8 s | 1,408 MB | 1,623 MB |
-| `batches` | 4.8 s | 1,424 MB | 1,622 MB |
-| `batches-guards` | 165.1 s | 1,200 MB | 1,627 MB |
-| `drop-partition` | 0.2 s | 752 MB | 943 MB |
+| `one-delete` | 2.3 s | 1,408 MB | 1,623 MB |
+| `batches` | 2.6 s | 1,424 MB | 1,622 MB |
+| `batches-guards` | 159.9 s | 1,232 MB | 1,627 MB |
+| `drop-partition` | 0.1 s | 752 MB | 943 MB |
 
 ## What is simplified
 
